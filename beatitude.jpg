@@ -1,0 +1,342 @@
+<?php
+ini_set('display_errors', 1); error_reporting(E_ALL);
+session_start();
+
+if (!isset($_SESSION['user_id']) || $_SESSION['role'] !== 'admin') {
+    header("Location: ../auth/login.php");
+    exit();
+}
+
+require_once("../config/db.php");
+
+$success = "";
+$error = "";
+
+$catResult = $conn->query("SELECT id, name FROM categories ORDER BY name");
+$categories = $catResult->fetch_all(MYSQLI_ASSOC);
+
+function slugify($text) {
+    return preg_replace('/[^a-z0-9]+/i', '-', strtolower(trim($text)));
+}
+
+if ($_SERVER["REQUEST_METHOD"] === "POST") {
+    $title = trim($_POST["title"]);
+    $author = trim($_POST["author"]);
+    $description = trim($_POST["description"]);
+    $selectedCategories = $_POST["category"] ?? [];
+    $image = $_FILES['cover_image'] ?? null;
+
+    $filenameSafe = slugify($title);
+    $targetDir = __DIR__ . "/covers/";
+    $targetPath = $targetDir . $filenameSafe . ".jpg";
+
+    $isValidImage = $image && $image['error'] === 0 && mime_content_type($image['tmp_name']) === 'image/jpeg';
+
+    if (!$title || !$author || !$description || !$isValidImage) {
+        $error = "⚠️ All fields required and a valid JPEG cover image.";
+    } elseif (count($selectedCategories) < 1 || count($selectedCategories) > 5) {
+        $error = "⚠️ Please select between 1 and 5 categories.";
+    } else {
+        $stmt = $conn->prepare("INSERT INTO books (title, author, description, available) VALUES (?, ?, ?, 1)");
+        $stmt->bind_param("sss", $title, $author, $description);
+        $stmt->execute();
+        $bookId = $stmt->insert_id;
+
+        $catStmt = $conn->prepare("INSERT INTO book_categories (book_id, category_id) VALUES (?, ?)");
+        foreach ($selectedCategories as $catId) {
+            $catStmt->bind_param("ii", $bookId, $catId);
+            $catStmt->execute();
+        }
+
+        if (!file_exists($targetDir)) mkdir($targetDir, 0755, true);
+        move_uploaded_file($image['tmp_name'], $targetPath);
+
+        $success = "📚 Book and cover added successfully!";
+    }
+}
+?>
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Add Book – Codex Admin</title>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css">
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700&display=swap');
+
+        html, body {
+            height: 100%;
+            margin: 0;
+            padding: 0;
+            font-family: 'Poppins', sans-serif;
+            background: #FAF9FF;
+            overflow-x: hidden;
+            box-sizing: border-box;
+        }
+
+        *, *::before, *::after {
+            box-sizing: inherit;
+        }
+
+        body {
+            display: flex;
+            flex-direction: column;
+            min-height: 100vh;
+        }
+
+        /* TOP NAV */
+        .navbar {
+            width: 100%;
+            background: #FFF;
+            padding: 16px 36px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            border-bottom: 2px solid #E6E4F2;
+            box-shadow: 0 1px 4px rgba(0,0,0,0.05);
+        }
+        .navbar .logo {
+            font-size: 28px;
+            font-weight: 700;
+            color: #6B4EFF;
+            text-decoration: none;
+        }
+        .navbar .links {
+            display: flex;
+            gap: 20px;
+        }
+        .navbar .links a {
+            text-decoration: none;
+            font-size: 16px;
+            font-weight: 600;
+            color: #5A4BB7;
+            padding: 8px 14px;
+            border-radius: 50px;
+            background: #F2F0FF;
+            transition: 0.3s ease;
+        }
+        .navbar .links a:hover {
+            background: #E4DEFF;
+            color: #3428A7;
+        }
+        .navbar .logout-btn {
+            background: #FF6074;
+            color: white;
+            padding: 8px 18px;
+            font-size: 16px;
+            border-radius: 50px;
+            border: none;
+            font-weight: 600;
+            cursor: pointer;
+            transition: 0.3s ease;
+        }
+        .navbar .logout-btn:hover {
+            background: #E04C60;
+        }
+
+        /* MAIN CONTENT */
+        .main-content {
+            flex: 1;
+            width: 100%;
+            max-width: 900px;
+            margin: 25px auto;
+            padding: 0 20px;
+            overflow-x: hidden;
+        }
+
+        h2 {
+            color: #4C4071;
+            font-size: 28px;
+            font-weight: 700;
+            margin-bottom: 18px;
+        }
+
+        .form-wrapper {
+            background: white;
+            padding: 30px;
+            border-radius: 14px;
+            box-shadow: 0 4px 14px rgba(107,76,255,0.10);
+            border: 1px solid #EDEBFA;
+        }
+
+        input, textarea, select {
+            width: 100%;
+            padding: 12px;
+            margin-bottom: 14px;
+            border-radius: 8px;
+            border: 1px solid #ccc;
+            font-size: 16px;
+            font-family: inherit;
+        }
+
+        .category-box {
+            border: 1px solid #ccc;
+            border-radius: 8px;
+            padding: 14px 12px;
+            margin-bottom: 14px;
+            background: #F2F0FF;
+        }
+
+        .category-box strong {
+            display: block;
+            margin-bottom: 10px;
+            font-weight: 600;
+            color: #4B3EB1;
+        }
+
+        #category-counter {
+            margin-bottom: 12px;
+            font-size: 14px;
+            color: #6e5c48;
+        }
+
+        .checkbox-grid {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 10px 14px;
+        }
+
+        .combo-option {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            font-size: 14px;
+        }
+
+        .combo-option input[type="checkbox"] {
+            transform: scale(1.2);
+            accent-color: #6B4EFF;
+        }
+
+        input[type="file"] {
+            border: none;
+            padding: 8px;
+        }
+
+        button[type="submit"] {
+            width: 100%;
+            background: #6B4EFF;
+            color: white;
+            padding: 14px;
+            border: none;
+            border-radius: 8px;
+            font-size: 18px;
+            font-weight: 700;
+            cursor: pointer;
+            transition: 0.3s ease;
+        }
+
+        button[type="submit"]:hover {
+            background: #5340C1;
+            transform: translateY(-2px);
+        }
+
+        .msg {
+            margin-top: 14px;
+            font-weight: 600;
+            text-align: center;
+        }
+
+        .success { color: #28A745; }
+        .error { color: #D32F2F; }
+
+        small {
+            display: block;
+            margin-bottom: 14px;
+            color: #837DB5;
+        }
+
+        footer {
+            text-align: center;
+            padding: 14px 0;
+            background: #F2F0FF;
+            color: #6B4EFF;
+            font-size: 14px;
+            font-weight: 500;
+        }
+    </style>
+</head>
+<body>
+
+<!-- TOP NAV -->
+<div class="navbar">
+    <a href="dashboard.php" class="logo">Codex Admin</a>
+
+    <div class="links">
+        <a href="add_book.php"><i class="fas fa-plus-circle"></i> Add Book</a>
+        <a href="view_books.php"><i class="fas fa-book-open"></i> View Books</a>
+        <a href="manage_users.php"><i class="fas fa-users"></i> Manage Users</a>
+        <a href="view_reviews.php"><i class="fas fa-comments"></i> All Reviews</a>
+    </div>
+
+    <form action="../auth/logout.php" method="post" style="margin:0;">
+        <button class="logout-btn"><i class="fas fa-sign-out-alt"></i> Logout</button>
+    </form>
+</div>
+
+<!-- MAIN CONTENT -->
+<div class="main-content">
+    <h2><i class="fas fa-plus-circle"></i> Add New Book</h2>
+
+    <div class="form-wrapper">
+        <form method="POST" enctype="multipart/form-data">
+            <input type="text" name="title" placeholder="Book Title" required>
+            <input type="text" name="author" placeholder="Author Name" required>
+
+            <div class="category-box">
+                <strong>Categories (1–5)</strong>
+                <div id="category-counter">Selected 0 of 5</div>
+                <div class="checkbox-grid">
+                    <?php foreach ($categories as $cat): ?>
+                        <label class="combo-option">
+                            <input type="checkbox" name="category[]" value="<?= $cat['id'] ?>">
+                            <span><?= htmlspecialchars($cat['name']) ?></span>
+                        </label>
+                    <?php endforeach; ?>
+                </div>
+            </div>
+
+            <textarea name="description" rows="4" placeholder="Book Description" required></textarea>
+
+            <input type="file" name="cover_image" accept="image/jpeg" required>
+            <small>Only JPG format. Max 2MB recommended.</small>
+
+            <button type="submit">Add Book</button>
+
+            <?php if ($success): ?>
+                <div class="msg success"><?= $success ?></div>
+            <?php endif; ?>
+            <?php if ($error): ?>
+                <div class="msg error"><?= $error ?></div>
+            <?php endif; ?>
+        </form>
+    </div>
+</div>
+
+<!-- FOOTER -->
+<footer>
+    © <?= date("Y") ?> Codex Admin
+</footer>
+
+<script>
+document.addEventListener("DOMContentLoaded", function () {
+    const checkboxes = document.querySelectorAll('input[name="category[]"]');
+    const max = 5;
+    const counter = document.getElementById("category-counter");
+
+    function updateCounter() {
+        const checked = document.querySelectorAll('input[name="category[]"]:checked');
+        counter.textContent = `Selected ${checked.length} of ${max}`;
+        checkboxes.forEach(cb => {
+            cb.disabled = checked.length >= max && !cb.checked;
+        });
+    }
+
+    checkboxes.forEach(cb => cb.addEventListener("change", updateCounter));
+    updateCounter();
+});
+</script>
+
+</body>
+</html>

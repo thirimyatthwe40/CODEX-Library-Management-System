@@ -1,0 +1,264 @@
+<?php
+session_start();
+if (!isset($_SESSION['user_id']) || $_SESSION['role'] !== 'admin') {
+    header("Location: ../auth/login.php");
+    exit();
+}
+
+require_once("../config/db.php");
+
+$reviews = $conn->query("
+    SELECT r.id, r.rating, r.review, r.created_at,
+           b.title AS book_title, u.name AS user_name
+    FROM reviews r
+    JOIN books b ON r.book_id = b.id
+    JOIN users u ON r.user_id = u.id
+    ORDER BY r.created_at DESC
+");
+?>
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>All Reviews – Codex Admin</title>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css">
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;600;700&display=swap');
+
+        html, body {
+            margin: 0;
+            padding: 0;
+            font-family: 'Poppins', sans-serif;
+            background: #FAF9FF;
+            overflow-x: hidden;
+        }
+
+        *, *::before, *::after {
+            box-sizing: border-box;
+        }
+
+        .navbar {
+            width: 100%;
+            background: #FFF;
+            padding: 16px 36px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            border-bottom: 2px solid #E6E4F2;
+            box-shadow: 0 1px 4px rgba(0,0,0,0.05);
+        }
+
+        .navbar .logo {
+            font-size: 28px;
+            font-weight: 700;
+            color: #6B4EFF;
+            text-decoration: none;
+        }
+
+        .navbar .links {
+            display: flex;
+            gap: 20px;
+        }
+
+        .navbar .links a {
+            text-decoration: none;
+            font-size: 16px;
+            font-weight: 600;
+            color: #5A4BB7;
+            padding: 8px 14px;
+            border-radius: 50px;
+            background: #F2F0FF;
+            transition: 0.3s ease;
+        }
+
+        .navbar .links a:hover {
+            background: #E4DEFF;
+            color: #3428A7;
+        }
+
+        .navbar .logout-btn {
+            background: #FF6074;
+            color: white;
+            padding: 8px 18px;
+            font-size: 16px;
+            border-radius: 50px;
+            border: none;
+            font-weight: 600;
+            cursor: pointer;
+        }
+
+        .navbar .logout-btn:hover {
+            background: #E04C60;
+        }
+
+        .main-content {
+            max-width: 1200px;
+            margin: 30px auto;
+            padding: 0 20px;
+        }
+
+        h2 {
+            color: #4C4071;
+            font-size: 28px;
+            font-weight: 700;
+            margin-bottom: 20px;
+        }
+
+        table {
+            width: 100%;
+            border-collapse: separate;
+            border-spacing: 0 12px;
+        }
+
+        th {
+            background: #6B4EFF;
+            color: white;
+            text-align: left;
+            padding: 12px 16px;
+            font-size: 16px;
+            font-weight: 600;
+            border-top-left-radius: 8px;
+            border-top-right-radius: 8px;
+        }
+
+        td {
+            background: white;
+            padding: 14px 16px;
+            font-size: 15px;
+            color: #333;
+            vertical-align: top;
+        }
+
+        tr {
+            box-shadow: 0 2px 8px rgba(107,76,255,0.05);
+        }
+
+        tr:hover td {
+            background: #F9F9FF;
+        }
+
+        .btn {
+            text-decoration: none;
+            padding: 6px 12px;
+            font-size: 14px;
+            font-weight: 600;
+            border-radius: 50px;
+            background: #6B4EFF;
+            color: white;
+            transition: 0.25s ease;
+        }
+
+        .btn:hover {
+            background: #5340C1;
+        }
+
+        .btn-danger {
+            background: #FF6074;
+        }
+
+        .btn-danger:hover {
+            background: #E04C60;
+        }
+
+        footer {
+            text-align: center;
+            padding: 16px 0;
+            background: #F2F0FF;
+            color: #6B4EFF;
+            font-size: 14px;
+            font-weight: 500;
+            margin-top: 30px;
+        }
+
+        @media (max-width: 768px) {
+            table, thead, tbody, th, td, tr {
+                display: block;
+                width: 100%;
+            }
+
+            thead {
+                display: none;
+            }
+
+            tr {
+                margin-bottom: 15px;
+                border: 1px solid #ccc;
+                border-radius: 10px;
+                padding: 12px;
+                background: white;
+            }
+
+            td {
+                padding: 10px 0;
+                position: relative;
+            }
+
+            td::before {
+                content: attr(data-label);
+                font-weight: 700;
+                color: #6B4EFF;
+                display: block;
+                margin-bottom: 6px;
+            }
+        }
+    </style>
+</head>
+<body>
+
+<!-- NAVBAR -->
+<div class="navbar">
+    <a href="dashboard.php" class="logo">Codex Admin</a>
+    <div class="links">
+        <a href="add_book.php"><i class="fas fa-plus-circle"></i> Add Book</a>
+        <a href="view_books.php"><i class="fas fa-book-open"></i> View Books</a>
+        <a href="manage_users.php"><i class="fas fa-users"></i> Manage Users</a>
+        <a href="view_reviews.php"><i class="fas fa-comments"></i> All Reviews</a>
+    </div>
+    <form action="../auth/logout.php" method="post" style="margin: 0;">
+        <button class="logout-btn"><i class="fas fa-sign-out-alt"></i> Logout</button>
+    </form>
+</div>
+
+<!-- MAIN CONTENT -->
+<div class="main-content">
+    <h2><i class="fas fa-comments"></i> All Reviews</h2>
+
+    <table>
+        <thead>
+            <tr>
+                <th>User</th>
+                <th>Book</th>
+                <th>Rating</th>
+                <th>Review</th>
+                <th>Date</th>
+                <th>Action</th>
+            </tr>
+        </thead>
+        <tbody>
+        <?php while ($r = $reviews->fetch_assoc()): ?>
+            <tr>
+                <td data-label="User"><?= htmlspecialchars($r['user_name']) ?></td>
+                <td data-label="Book"><?= htmlspecialchars($r['book_title']) ?></td>
+                <td data-label="Rating"><?= (int)$r['rating'] ?> ★</td>
+                <td data-label="Review"><?= htmlspecialchars($r['review']) ?></td>
+                <td data-label="Date"><?= date("M d, Y", strtotime($r['created_at'])) ?></td>
+                <td data-label="Action">
+                    <a href="delete_review.php?id=<?= $r['id'] ?>"
+                       class="btn btn-danger"
+                       onclick="return confirm('Delete this review?');">
+                        <i class="fas fa-trash"></i> Delete
+                    </a>
+                </td>
+            </tr>
+        <?php endwhile; ?>
+        </tbody>
+    </table>
+</div>
+
+<footer>
+    © <?= date("Y") ?> Codex Admin
+</footer>
+
+</body>
+</html>

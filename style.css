@@ -1,0 +1,238 @@
+<?php
+session_start();
+if (!isset($_SESSION['user_id']) || $_SESSION['role'] !== 'admin') {
+    header("Location: ../auth/login.php");
+    exit();
+}
+require_once("../config/db.php");
+
+$result = $conn->query("SELECT * FROM books ORDER BY title ASC");
+
+function getCoverPath($title) {
+    $baseDir = __DIR__ . '/../assets/images/books/';
+    $file = $baseDir . $title . '.jpg';
+    if (file_exists($file)) {
+        return "../assets/images/books/" . rawurlencode($title) . ".jpg";
+    }
+    return "../assets/images/no-cover.png";
+}
+?>
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>View Books – Codex Admin</title>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css">
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;600;700&display=swap');
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            font-family: 'Poppins', sans-serif;
+            background: #FAF9FF;
+        }
+
+        .navbar {
+            width: 100%;
+            background: #FFF;
+            padding: 16px 36px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            border-bottom: 2px solid #E6E4F2;
+            box-shadow: 0 1px 4px rgba(0,0,0,0.05);
+        }
+
+        .navbar .logo {
+            font-size: 28px;
+            font-weight: 700;
+            color: #6B4EFF;
+            text-decoration: none;
+        }
+
+        .navbar .links {
+            display: flex;
+            gap: 20px;
+        }
+
+        .navbar .links a {
+            text-decoration: none;
+            font-size: 16px;
+            font-weight: 600;
+            color: #5A4BB7;
+            padding: 8px 14px;
+            border-radius: 50px;
+            background: #F2F0FF;
+            transition: 0.3s ease;
+        }
+
+        .navbar .links a:hover {
+            background: #E4DEFF;
+            color: #3428A7;
+        }
+
+        .navbar .logout-btn {
+            background: #FF6074;
+            color: white;
+            padding: 8px 18px;
+            font-size: 16px;
+            border-radius: 50px;
+            border: none;
+            font-weight: 600;
+            cursor: pointer;
+            transition: 0.3s ease;
+        }
+
+        .navbar .logout-btn:hover {
+            background: #E04C60;
+        }
+
+        .main-content {
+            max-width: 1200px;
+            margin: 30px auto;
+            padding: 0 20px;
+        }
+
+        h2 {
+            color: #4C4071;
+            font-size: 28px;
+            font-weight: 700;
+            margin-bottom: 25px;
+        }
+
+        .book-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+            gap: 22px;
+        }
+
+        .book-card {
+            background: #FFF;
+            border-radius: 16px;
+            padding: 16px;
+            box-shadow: 0 4px 12px rgba(107,76,255,0.10);
+            border: 1px solid #EDEBFA;
+            text-align: center;
+            transition: 0.3s ease;
+            display: flex;
+            flex-direction: column;
+        }
+
+        .book-card:hover {
+            transform: translateY(-6px) scale(1.02);
+            box-shadow: 0 6px 18px rgba(107,76,255,0.18);
+        }
+
+        .book-cover {
+            width: 100%;
+            height: 220px;
+            object-fit: cover;
+            border-radius: 12px;
+            margin-bottom: 12px;
+            background: #eee;
+        }
+
+        .book-title {
+            font-weight: 700;
+            font-size: 15px;
+            color: #4B3EB1;
+            margin-bottom: 4px;
+        }
+
+        .book-author {
+            font-size: 14px;
+            color: #837DB5;
+            margin-bottom: 12px;
+        }
+
+        .book-actions {
+            margin-top: auto;
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+        }
+
+        .btn {
+            text-decoration: none;
+            padding: 8px;
+            font-size: 14px;
+            font-weight: 600;
+            border-radius: 50px;
+            background: #6B4EFF;
+            color: white;
+            transition: 0.25s ease;
+        }
+
+        .btn:hover { background: #5340C1; }
+
+        .btn-danger {
+            background: #FF6074;
+        }
+
+        .btn-danger:hover {
+            background: #E04C60;
+        }
+
+        footer {
+            text-align: center;
+            padding: 14px 0;
+            background: #F2F0FF;
+            color: #6B4EFF;
+            font-size: 14px;
+            font-weight: 500;
+        }
+    </style>
+</head>
+<body>
+
+<!-- NAV -->
+<div class="navbar">
+    <a href="dashboard.php" class="logo">Codex Admin</a>
+    <div class="links">
+    <a href="add_book.php"><i class="fas fa-plus-circle"></i> Add Book</a>
+    <a href="view_books.php"><i class="fas fa-book-open"></i> View Books</a>
+    <a href="manage_users.php"><i class="fas fa-users"></i> Manage Users</a>
+    <a href="view_reviews.php"><i class="fas fa-comments"></i> All Reviews</a>
+</div>
+
+    <form action="../auth/logout.php" method="post" style="margin:0;">
+        <button class="logout-btn"><i class="fas fa-sign-out-alt"></i> Logout</button>
+    </form>
+</div>
+
+<!-- MAIN -->
+<div class="main-content">
+    <h2><i class="fas fa-book-open"></i> All Books</h2>
+    <div class="book-grid">
+        <?php while ($book = $result->fetch_assoc()): ?>
+            <?php
+                $imgSrc = getCoverPath($book['title']);
+            ?>
+            <div class="book-card">
+                <img src="<?= $imgSrc ?>" class="book-cover" alt="Cover">
+
+                <div class="book-title"><?= htmlspecialchars($book['title']) ?></div>
+                <div class="book-author"><?= htmlspecialchars($book['author']) ?></div>
+
+                <div class="book-actions">
+                    <a href="view_book.php?id=<?= $book['id'] ?>" class="btn">
+                        <i class="fas fa-eye"></i> View
+                    </a>
+                    <a href="edit_book.php?id=<?= $book['id'] ?>" class="btn">
+                        <i class="fas fa-edit"></i> Edit
+                    </a>
+                    <a href="delete_book.php?id=<?= $book['id'] ?>" class="btn btn-danger"
+                       onclick="return confirm('Delete this book?');">
+                        <i class="fas fa-trash"></i> Delete
+                    </a>
+                </div>
+            </div>
+        <?php endwhile; ?>
+    </div>
+</div>
+
+<footer>
+    © <?= date("Y") ?> Codex Admin
+</footer>
+
+</body>
+</html>

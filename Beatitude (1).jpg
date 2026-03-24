@@ -1,0 +1,165 @@
+<?php
+session_start();
+if (!isset($_SESSION['user_id']) || $_SESSION['role'] !== 'admin') {
+    header("Location: ../auth/login.php");
+    exit();
+}
+
+require_once("../config/db.php");
+
+// Ensure an ID is provided
+if (!isset($_GET['id'])) {
+    die("User ID is missing.");
+}
+
+$id = intval($_GET['id']);
+
+// Fetch user details
+$stmt = $conn->prepare("SELECT * FROM users WHERE id = ?");
+$stmt->bind_param("i", $id);
+$stmt->execute();
+$result = $stmt->get_result();
+$user = $result->fetch_assoc();
+
+if (!$user || $user['role'] !== 'member') {
+    die("User not found.");
+}
+
+// Fetch borrow history
+$historyStmt = $conn->prepare("
+    SELECT b.title, br.borrow_date, br.return_date, br.returned
+    FROM borrow_records br
+    JOIN books b ON br.book_id = b.id
+    WHERE br.user_id = ?
+    ORDER BY br.borrow_date DESC
+");
+$historyStmt->bind_param("i", $id);
+$historyStmt->execute();
+$historyResult = $historyStmt->get_result();
+
+?>
+<!DOCTYPE html>
+<html>
+<head>
+    <title>View Member - Codex Admin</title>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css">
+
+    <style>
+        body {
+            margin: 0;
+            padding: 40px;
+            font-family: 'Segoe UI', sans-serif;
+            background: #f4f4f4;
+        }
+
+        .container {
+            max-width: 750px;
+            margin: auto;
+            background: white;
+            padding: 30px;
+            border-radius: 10px;
+            box-shadow: 0 3px 10px rgba(0,0,0,0.1);
+        }
+
+        h2, h3 {
+            color: #40392b;
+        }
+
+        p {
+            font-size: 16px;
+            margin: 10px 0;
+        }
+
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            margin-top: 15px;
+            background: white;
+            border-radius: 8px;
+            overflow: hidden;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.05);
+        }
+
+        th, td {
+            padding: 12px 16px;
+            border-bottom: 1px solid #ddd;
+            text-align: left;
+        }
+
+        th {
+            background: #40392b;
+            color: white;
+        }
+
+        tr:hover {
+            background: #fafafa;
+        }
+
+        .status-returned {
+            color: green;
+            font-weight: bold;
+        }
+
+        .status-borrowed {
+            color: darkorange;
+            font-weight: bold;
+        }
+
+        a.back {
+            display: inline-block;
+            margin-top: 25px;
+            background: #40392b;
+            color: white;
+            padding: 10px 20px;
+            text-decoration: none;
+            border-radius: 6px;
+            transition: 0.2s;
+        }
+
+        a.back:hover {
+            background: #2b2314;
+        }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <h2><i class="fas fa-user"></i> Member Profile</h2>
+
+    <p><strong>Name:</strong> <?= htmlspecialchars($user['name']) ?></p>
+    <p><strong>Email:</strong> <?= htmlspecialchars($user['email']) ?></p>
+    <p><strong>Role:</strong> <?= ucfirst($user['role']) ?></p>
+
+    <h3><i class="fas fa-history"></i> Borrow History</h3>
+
+    <?php if ($historyResult->num_rows > 0): ?>
+        <table>
+            <tr>
+                <th>Title</th>
+                <th>Borrow Date</th>
+                <th>Return Date</th>
+                <th>Status</th>
+            </tr>
+
+            <?php while ($row = $historyResult->fetch_assoc()): ?>
+                <tr>
+                    <td><?= htmlspecialchars($row['title']) ?></td>
+                    <td><?= date("M d, Y", strtotime($row['borrow_date'])) ?></td>
+                    <td><?= $row['return_date'] ? date("M d, Y", strtotime($row['return_date'])) : "—" ?></td>
+
+                    <td class="<?= $row['returned'] ? 'status-returned' : 'status-borrowed' ?>">
+                        <?= $row['returned'] ? 'Returned' : 'Borrowed' ?>
+                    </td>
+                </tr>
+            <?php endwhile; ?>
+        </table>
+    <?php else: ?>
+        <p style="color:#666; margin-top:10px;">This user has not borrowed any books yet.</p>
+    <?php endif; ?>
+
+    <a class="back" href="manage_users.php"><i class="fas fa-arrow-left"></i> Back to Users</a>
+
+</div>
+
+</body>
+</html>
